@@ -1,6 +1,18 @@
 # R8 altında iki Fragment arasında JSON ile model taşıma
 
-**Takım önerisi.** Fragment arguments içinde JSON taşıyan Kotlin modellerinde iki uçta da üretilmiş serializer’ı kullanalım. Böylece R8 model alanlarını yeniden adlandırabilir ve JSON sözleşmesi aynı kalır. İlk geçişin kapsamı Form → Detay profil akışıdır.
+Form ekranı profili JSON olarak gönderiyor, Detay ekranı da bu JSON’dan `UserProfile` oluşturuyor. İki ekranda da `UserProfile.serializer()` kullanalım. Böylece R8, JVM’deki alan adlarını değiştirse de JSON anahtarları serializer’da tanımlı kalır.
+
+## Neden kotlinx.serialization seçelim?
+
+Yeni Kotlin DTO’larında, modüller arası navigasyonda ve Retrofit’in JSON dönüşümünde kotlinx.serialization kullanalım. İlk geçişi Form → Detay akışında yapalım.
+
+![Kotlin modellerinde kotlinx.serialization seçme gerekçeleri](./docs/images/comparison/01-avantaj-dezavantaj.png)
+
+- **Gson’un varsayılan adaptörü Kotlin modelinin kurallarını uygulamayabiliyor.** Sözleşme testinde JSON’da `retries` eksik olduğunda Gson örnek modelin constructor’ını çalıştırmadan alanı `0` bırakıyor. `AppJson`, modeldeki `3` değerini kullanıyor. Aynı testte Gson, `String` olarak tanımlanan `name` alanını `null` bırakabiliyor. `AppJson` bunu JSON’u okurken reddediyor. [Sözleşme testi](comparison/src/test/kotlin/com/autumnsun/comparison/SerializationContractTest.kt)
+- **Varsayılan Gson eşlemesi JVM alan adlarına dayanıyor.** Gson’da `@SerializedName` ile JSON adlarını sabitleyebilir ve özel adaptörlerle model kurallarını uygulayabiliriz. Bu akışta iki modül de derleme sırasında üretilen `UserProfile.serializer()` çağrısını kullanıyor. Küçültülmüş JVM testinde R8, `fullName` alanını `a` diye yeniden adlandırdı ve JSON anahtarı `fullName` olarak kaldı. [R8 test sonuçları](#r8-testinde-ne-gördük) · [Gson troubleshooting](https://github.com/google/gson/blob/main/Troubleshooting.md)
+- **Navigasyon ile ağ katmanı aynı JSON ayarlarını kullanıyor.** Form ve Detay’daki yardımcılar ile Retrofit’in Kotlinx converter’ı aynı `AppJson` örneğini kullanıyor. [AppJson](core/serialization/src/main/java/com/autumnsun/serialization/JsonExtensions.kt) · [NetworkModule](core/network/src/main/java/com/autumnsun/network/NetworkModule.kt)
+
+Gson’un kendi dokümantasyonu da Kotlin’in non-null tiplerini ve varsayılan constructor argümanlarını desteklemediğini belirtiyor. Mevcut Java modellerinde veya özel `TypeAdapter` kullanan akışlarda geçişi ayrı değerlendirelim. Profil okuma süreleri yakın. Bazı hesap senaryolarında Gson daha hızlı veya daha az bellek ayırıyor. [Gson README](https://github.com/google/gson/blob/main/README.md) · [Ölçüm sonuçları](#ölçüm-sonuçları)
 
 ### Gönderici ve alıcı nasıl aynı modeli kullanıyor?
 
@@ -28,6 +40,8 @@ val profile: UserProfile? = profileJson.fromJsonOrNull(UserProfile.serializer())
 Gson’da alan adlarının obfuscation ile değişmesi ve `TypeToken<List<T>>` için generic tip bilgisinin kaybolması ayrı sorunlardır. `@Keep` bazı reflection yollarını koruyabilir. Çalışma zamanında zaten silinmiş bir `T` için somut eleman tipini geri getirmez. Yukarıdaki API’de hangi modelin okunacağı çağrı yerinde bellidir. [Gson troubleshooting](https://github.com/google/gson/blob/main/Troubleshooting.md) · [Kotlin serialization Android/R8 notları](https://github.com/Kotlin/kotlinx.serialization#android)
 
 ## R8 testinde ne gördük?
+
+![R8 sonrası modüller arası profil taşıma ve JSON anahtarının korunması](./docs/images/comparison/04-r8-moduller-arasi.png)
 
 | Çıktı | Gözlem | Hangi soruyu yanıtlıyor? |
 | --- | --- | --- |
@@ -94,13 +108,17 @@ Gson’un resmî README’si kütüphanenin bakım modunda olduğunu ve Kotlin�
 
 ### Sunum görselleri
 
-![Gson ve kotlinx.serialization karşılaştırmasına genel bakış](./docs/images/gson-kotlinx-01-genel-bakis.png)
+#### Reflection ve derleme zamanında üretilen serializer
 
-![Gson ve kotlinx.serialization karşılaştırması — ikinci görsel](./docs/images/gson-kotlinx-02-karsilastirma.png)
+![Gson reflection adaptörü ile Kotlinx compiler plugin çalışma mekanizması](./docs/images/comparison/02-calisma-mekanizmasi.png)
 
-![Gson ve kotlinx.serialization karşılaştırması — üçüncü görsel](./docs/images/gson-kotlinx-03-karsilastirma.png)
+Gson, varsayılan adaptörüyle JVM alanlarını reflection üzerinden eşler. Kotlin derleyici eklentisi `@Serializable` model için serializer üretir. Form ve Detay bu serializer’ı doğrudan geçirir. Retrofit ve bazı generic çağrılarda serializer çalışma zamanında bulunabilir.
 
-[Orijinal görsel galerisi](https://chatgpt.com/s/m_6b12f48e73e48191a27168fdc95e4436)
+#### Nullability, eksik alan ve default değer
+
+![Gson ve AppJson ile Kotlin nullability ve default değer davranışları](./docs/images/comparison/03-kotlin-json-sozlesmesi.png)
+
+Bu görseldeki sonuçlar [SerializationContractTest](comparison/src/test/kotlin/com/autumnsun/comparison/SerializationContractTest.kt) ve aşağıdaki örnek modelin ayarlarına aittir.
 
 ### Demoda gösterilecek örnek
 
@@ -144,6 +162,16 @@ Android uygulamasını Android Studio’dan `:app` ile başlat. Debug ve minify 
 ## Ölçüm sonuçları
 
 Bu akıştaki 205 baytlık profilde Kotlinx ve Gson decode medyanları sırasıyla 0,576 ve 0,592 µs oldu. İki uçta aynı JSON anahtarlarının korunmasını yukarıdaki R8 testi doğruluyor. Aşağıdaki masaüstü JVM ölçümleri, geçişin süre ve bellek maliyetini değerlendirmek için kullanılır.
+
+### Performans karşılaştırması (encode / decode)
+
+![Proje benchmark verileriyle Gson ve Kotlinx encode ve decode süre karşılaştırması](./docs/images/comparison/05-performans-sure.png)
+
+### Heap tahsisi karşılaştırması (B/op)
+
+![Proje benchmark verileriyle Gson ve Kotlinx işlem başına heap tahsisi](./docs/images/comparison/06-performans-tahsis.png)
+
+Çubuklar, her ölçümde `(Kotlinx / Gson − 1) × 100` ile hesaplanan yüzde farkını gösterir. Sola uzanan çubuk Kotlinx’in daha düşük değerini gösterir. Her grafikte çubuklar ortak bir yüzde ölçeği kullanır. Ham süreler ve tahsis miktarları tablodadır. Ölçümler masaüstü JVM’de alındı. [Ham benchmark CSV’si](comparison/results/macos-arm64-jdk25.csv)
 
 **4 Aralık 2026** · Apple M4 Pro, macOS 27.0.1 arm64 · Homebrew OpenJDK 25.0.2 / HotSpot, G1, 512 MiB sabit heap · Kotlin 2.4.21, kotlinx.serialization 1.13.0, Gson 2.13.2.
 
@@ -227,8 +255,18 @@ Bu akıştaki 205 baytlık profilde Kotlinx ve Gson decode medyanları sırasıy
 4. Release mapping’de ad değişimini, sabit JSON örneğinde anahtarları ve cihazda süreç ölümünden sonra Detay’ın geri yüklenmesini doğrula.
 5. DTO’yu kullanan diğer Gson, Retrofit veya reflection yollarını tara. İhtiyacı biten modele özel `@Keep` ya da keep kuralını kaldırıp minify edilmiş release testlerini tekrar çalıştır.
 
-### Geçiş görseli ve karar matrisi
+### Form → Detay geçişi
 
-![Gson’dan kotlinx.serialization’a geçiş adımları](./docs/images/gson-kotlinx-04-gecis.png)
+![Form ve Detay ekranlarını birlikte taşıma ve release doğrulama adımları](./docs/images/comparison/07-gecis-karari.png)
 
-![Gson’dan kotlinx.serialization’a geçiş matrisi](./docs/images/gson-kotlinx-05-gecis-matrisi.png)
+Diğer modüllere geçmeden önce eski Gson JSON’unu küçültülmüş release’te okutalım ve süreç ölümünden sonra Detay’ın profili geri yüklediğini doğrulayalım. Özel tipleri kullanan akışlarda JSON sözleşmesini ayrı test edelim.
+
+### Görselleri yeniden üretme
+
+Yedi görsel [docs/images/comparison](./docs/images/comparison/) altında 1600 × 900 PNG olarak bulunuyor. Benchmark grafikleri CSV’deki ham ölçümlerin medyanlarını kullanıyor. macOS’ta proje kökünden şu komutu çalıştır:
+
+```bash
+swift docs/tools/generate-comparison-graphics.swift
+```
+
+[Üretim scripti](docs/tools/generate-comparison-graphics.swift) · [Ham ölçümler](comparison/results/macos-arm64-jdk25.csv)
