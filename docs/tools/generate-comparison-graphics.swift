@@ -31,7 +31,10 @@ try FileManager.default.createDirectory(at: pdfDirectory, withIntermediateDirect
 var pageBounds = CGRect(x: 0, y: 0, width: width, height: height)
 let pdfURL = pdfDirectory.appendingPathComponent("kotlinx-serialization.pdf")
 let pdf = CGContext(pdfURL as CFURL, mediaBox: &pageBounds, nil)!
+let slides = root.appendingPathComponent("docs/images/fragment-r8")
+try FileManager.default.createDirectory(at: slides, withIntermediateDirectories: true)
 var pageNumber = 0
+var generatingSlides = false
 
 func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ fill: NSColor) {
     fill.setFill()
@@ -72,7 +75,7 @@ func title(_ headline: String, _ detail: String) {
 func note(_ string: String) {
     rect(margin, 774, contentWidth, 100, paper)
     text(string, margin + 22, 789, contentWidth - 150, 79, 28, .medium, blue)
-    text("\(pageNumber) / 9", 1380, 803, 99, 45, 25, .medium, muted, align: .right)
+    text("\(pageNumber) / \(generatingSlides ? 7 : 9)", 1380, 803, 99, 45, 25, .medium, muted, align: .right)
 }
 
 func code(_ string: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, size: CGFloat = 27) {
@@ -88,10 +91,13 @@ func image(_ filename: String, _ draw: () -> Void) throws {
     )!
     pageNumber += 1
     render(NSGraphicsContext(bitmapImageRep: bitmap)!.cgContext, draw)
-    pdf.beginPDFPage(nil)
-    render(pdf, draw)
-    pdf.endPDFPage()
-    try bitmap.representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent(filename))
+    if generatingSlides {
+        pdf.beginPDFPage(nil)
+        render(pdf, draw)
+        pdf.endPDFPage()
+    }
+    let directory = generatingSlides ? slides : output
+    try bitmap.representation(using: .png, properties: [:])!.write(to: directory.appendingPathComponent(filename))
 }
 
 func render(_ context: CGContext, _ draw: () -> Void) {
@@ -150,7 +156,7 @@ try image("02b-varsayilan-deger.png") {
 
 try image("03-kotlin-json-sozlesmesi.png") {
     title("Zorunlu bir ad nasıl null olabiliyor?",
-          "WireExample’da display_name, name alanına karşılık gelir. AppJson, projenin kotlinx.serialization ayarlarını kullanır.")
+          "WireExample’da display_name, name alanına karşılık gelir. AppJson, projedeki JSON ayarlarını içerir.")
     code("name: String     note: String?     retries: Int = 3", margin, 235, contentWidth, 74, size: 30)
 
     let gsonX: CGFloat = 739
@@ -182,7 +188,7 @@ try image("03b-profil-akisi.png") {
     text("MainActivity metni Detay’a iletir. Detay, Bundle’a arg_profile_json anahtarıyla kaydeder.", margin, 439, contentWidth, 87, 31, .regular, muted)
     text("Detay aynı serializer ile okur", margin, 531, contentWidth, 55, 36, .semibold)
     code("val profile = profileJson.fromJsonOrNull(UserProfile.serializer())", margin, 597, contentWidth, 79, size: 30)
-    note("Geçerli JSON’dan UserProfile oluşur. Testte boş nesne ({}) gönderdiğimizde yardımcı fonksiyon null döndürür. Detay bu durumda hata görünümünü açar.")
+    note("Modele uygun JSON’dan UserProfile oluşur. Testte boş nesne ({}) gönderdiğimizde yardımcı fonksiyon null döndürür. Detay bu durumda hata görünümünü açar.")
 }
 
 try image("04-r8-moduller-arasi.png") {
@@ -257,7 +263,7 @@ func benchmark(_ headline: String, unit: String, cases: [BenchmarkCase], memory:
         let kotlinx = median(payload: example.payload, operation: example.operation, library: "kotlinx", memory: memory)
         return (label: example.label, gson: gson, kotlinx: kotlinx, difference: 100 * (kotlinx / gson - 1))
     }
-    title(headline, "M4 Pro · JDK 25 · 3 JVM’de 21 ölçümün medyanı (\(unit)). Negatif fark Kotlinx’in daha düşük değerini gösterir.")
+    title(headline, "M4 Pro · JDK 25 · 3 JVM’de 21 ölçümün medyanı (\(unit)). Eksi değerler Kotlinx lehine.")
     let digits = memory ? 0 : 3
     let axis: CGFloat = 1274
     let halfWidth: CGFloat = 120
@@ -284,7 +290,7 @@ func benchmark(_ headline: String, unit: String, cases: [BenchmarkCase], memory:
     }
     note(memory
         ? "Profil okurken Kotlinx daha az, 300 hesap okurken Gson daha az bellek ayırdı. Kritik akışları kendi verileriyle Android cihazda ölçelim."
-        : "Profil okuma süreleri birbirine yakın. 3.000 Todo yazarken Kotlinx, 300 hesap yazarken Gson daha hızlı. Profil için seçimimizi Kotlin modelinin kuralları ve R8 testi belirliyor.")
+        : "3.000 Todo yazarken Kotlinx, 300 hesap yazarken Gson daha hızlı. Profil için seçimimizi Kotlin modelinin kuralları ve R8 testi belirliyor.")
 }
 
 try image("05-performans-sure.png") {
@@ -298,7 +304,7 @@ try image("05-performans-sure.png") {
 }
 
 try image("06-performans-tahsis.png") {
-    benchmark("Bellek kullanımı modele göre değişiyor", unit: "bayt/işlem", cases: [
+    benchmark("İşlem başına ayrılan bellek modele göre değişiyor", unit: "bayt/işlem", cases: [
         ("Profil okuma", "UserProfile", "decode"),
         ("300 todo yazma", "Todos300", "encode"),
         ("3.000 todo okuma", "Todos3000", "decode"),
@@ -324,9 +330,86 @@ try image("07-gecis-karari.png") {
     note("Gson’un varsayılan adaptörü Kotlin’in model kurallarını garanti etmiyor. Özel adaptörü olan akışlarda ve Java modellerinde geçişi ayrıca değerlendirelim.")
 }
 
+// The comparison images remain available in the README appendix.
+generatingSlides = true
+pageNumber = 0
+
+func row(_ y: CGFloat, _ label: String, _ body: String) {
+    rule(y)
+    text(label, margin, y + 29, 430, 115, 35, .semibold, blue)
+    text(body, 550, y + 28, 954, 135, 32)
+}
+
+try image("01-keep.png") {
+    title("İki Fragment arasında @Keep gerekli mi?",
+          "Form’dan Detay’a bir UserProfile gönderiyoruz. Release sürümünde R8 açık.")
+    code("FormFragment   →   JSON   →   Bundle   →   DetailFragment", margin, 255, contentWidth, 91, size: 35)
+    row(400, "Bu akışta hayır.", "UserProfile ve içindeki Address, @Serializable ile tanımlı. İki modelde de @Keep yok.")
+    row(575, "Neyi kontrol ettik?", "R8 alan adlarını kısalttıktan sonra Detay aynı profili okuyabiliyor mu? JSON’da fullName anahtarı korunuyor mu?")
+    note("İki Fragment da UserProfile.serializer() kullanıyor. Bu çağrıyla küçültülmüş uygulamada profil geçişi çalıştı.")
+}
+
+try image("02-model.png") {
+    title("Serializer, modelin bulunduğu modülde üretiliyor",
+          ":core:navigator modülünde Kotlin serialization eklentisi açık.")
+    code("@Serializable\ndata class UserProfile(\n    val fullName: String,\n    val address: Address,\n    // …\n)", margin, 260, 690, 300, size: 31)
+    code("@Serializable\ndata class Address(\n    val city: String,\n    val country: String,\n)", 814, 260, 690, 300, size: 31)
+    text("Eklenti, iki sınıf için de okuma ve yazma kodu üretir. Profilin serializer’ı iç içe adresi işlerken Address için üretilen kodu kullanır.", margin, 602, contentWidth, 144, 35)
+    note("@Serializable ile üretilen kod JSON anahtarlarını kendi tanımında tutar. Modelin JVM alan adları R8 tarafından kısaltılabilir.")
+}
+
+try image("03-fragment.png") {
+    title("Bundle içinde yalnızca JSON metni taşınıyor",
+          "FormFragment ve DetailFragment farklı modüllerde. İkisi de aynı modele ve serializer’a erişiyor.")
+    text("FormFragment", margin, 252, contentWidth, 55, 37, .semibold, blue)
+    code("val profileJson = profile.toJson(UserProfile.serializer())", margin, 318, contentWidth, 84, size: 31)
+    text("MainActivity, metni DetailFragment.newInstance çağrısına iletir. Detay bu metni arguments içine arg_profile_json anahtarıyla kaydeder.", margin, 437, contentWidth, 105, 32)
+    text("DetailFragment", margin, 559, contentWidth, 56, 37, .semibold, blue)
+    code("val profile = profileJson.fromJsonOrNull(UserProfile.serializer())", margin, 625, contentWidth, 84, size: 31)
+    note("R8 doğrudan serializer çağrısını görebilir. Okuma sırasında JSON anahtarını bulmak için JVM alan adını reflection ile aramıyoruz.")
+}
+
+try image("04-release.png") {
+    title("R8 alan adını kısalttı. JSON’da fullName kaldı.",
+          "Aynı Android release derlemesinin mapping.txt ve classes.dex çıktıları")
+    text("R8 eşlemeleri", margin, 267, 675, 51, 36, .semibold)
+    text("APK içindeki serializer", 822, 267, 682, 51, 36, .semibold, blue)
+    code("UserProfile             → i40\nUserProfile$$serializer → g40\nfullName                → a\nAddress                 → v1", margin, 351, 680, 208, size: 30)
+    code("g40.<clinit>\nconst-string v0, \"fullName\"\n\nJSON: \"fullName\": \"Deniz\"", 822, 351, 682, 208, size: 30)
+    text("R8, UserProfile.fullName alanını i40.a olarak yeniden adlandırdı. Üretilen g40 sınıfı JSON anahtarını hâlâ “fullName” olarak tanımlıyor.", margin, 605, contentWidth, 145, 34)
+    note("Bu derlemede alan adının değiştiğini mapping dosyasında, JSON anahtarının korunduğunu APK’nın içindeki kodda görebiliyoruz.")
+}
+
+try image("05-test.png") {
+    title("Detay’ın doğru profili okuduğunu nasıl sınadık?",
+          "ProfileNavigationTest, Form ve Detay’ın kullandığı dönüşümleri JVM’de çalıştırıyor.")
+    row(246, "Sabit JSON örneği", "Form’un ürettiği JSON’u fullName, address ve interests anahtarlarını içeren sabit bir örnekle karşılaştırdık. İki JSON da aynı profile dönüştü.")
+    row(421, "5 milyon tur", "R8 ile küçültülmüş JVM kodunda profili yazıp geri okuduk. Her turda adres ve liste dahil tüm alanlar kaynak profille eşleşti.")
+    row(596, "Geçersiz profil", "Boş JSON nesnesinde ({}) zorunlu alanlar eksik. fromJsonOrNull bu durumda null döndürüyor. Detay hata görünümünü açıyor.")
+    note("İki taraf aynı yanlış anahtarı kullanırsa yazıp geri okuma testi geçebilir. Sabit JSON karşılaştırması bu hatayı da yakalar.")
+}
+
+try image("06-android.png") {
+    title("Android’de profil geri yüklendi mi?",
+          "API 37 emülatöründe R8 ile küçültülmüş uygulamayla yapılan ekran testi")
+    row(250, "Form → Detay", "Formdaki ad, şehir ve ilgi alanları Detay’da görüntülendi. Ekrandaki ham JSON ile okunan alanlar eşleşti.")
+    row(422, "Süreç sonlandırıldı", "Detay açıkken uygulama arka plana alındı. Android süreci sonlandırıldıktan sonra aynı görev Son Uygulamalar’dan açıldı.")
+    row(594, "Detay yeniden açıldı", "Detay aynı profil ve JSON ile geri geldi. Emülatör paketindeki classes.dex, release APK’daki dosyayla birebir aynı.")
+    note("5 milyon tur JVM’deki JSON dönüşümünü ölçüyor. Ekran geçişi ve süreç sonrasında geri yükleme ayrı bir Android testinde doğrulandı.")
+}
+
+try image("07-karar.png") {
+    title("Bu profil akışında modele @Keep eklemiyoruz",
+          "UserProfile ve Address için @Serializable ve doğrudan serializer çağrısı yeterli oldu.")
+    row(245, "R8 neden sorun çıkarmadı?", "İki ekran da üretilen serializer’ı çağırıyor. R8 alan adını değiştirse bile serializer JSON’da fullName anahtarını kullanıyor.")
+    row(422, "Hangi kurallar etkin?", "Release yapılandırmasında kütüphanenin ve :core:serialization modülünün genel kuralları var. UserProfile veya Address adına özel bir kural yok.")
+    row(598, "Ne zaman tekrar sınarız?", "Aynı modeli reflection ile okuyan başka bir akış eklenirse veya serializer çalışma zamanında aranırsa o yolu da küçültülmüş sürümde test ederiz.")
+    note("Form → Detay için kararımız, model alanlarının yeniden adlandırılmasına izin vermek ve release testinde sabit JSON ile geri yüklemeyi kontrol etmek.")
+}
+
 pdf.closePDF()
 if !overflow.isEmpty {
     print(Set(overflow).joined(separator: "\n"))
     exit(1)
 }
-print("9 PNG and PDF generated from documentation and \(measurements.count) benchmark rows.")
+print("9 comparison images, 7 slides and PDF generated from documentation and \(measurements.count) benchmark rows.")

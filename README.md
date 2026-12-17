@@ -1,20 +1,14 @@
 # R8 altında iki Fragment arasında JSON ile model taşıma
 
-Form ekranı profili JSON olarak gönderiyor, Detay ekranı da bu JSON’dan `UserProfile` oluşturuyor. İki ekranda da `UserProfile.serializer()` kullanalım. Böylece R8, JVM’deki alan adlarını değiştirse de JSON anahtarları serializer’da tanımlı kalır.
+**Bu Form → Detay akışında `UserProfile` ve `Address` üzerine `@Keep` eklemek gerekmiyor.** Form JSON metnini yazarken, Detay da okurken `UserProfile.serializer()` kullanıyor. Android release APK’sında R8, `UserProfile.fullName` alanını `i40.a` olarak kısalttı. Üretilen serializer’ın JSON anahtarı `fullName` olarak kaldı.
 
-## Neden kotlinx.serialization seçelim?
+[10 dakikalık sunum · 7 sayfa, 16:9 PDF](output/pdf/kotlinx-serialization.pdf) · [Sunum görselleri](docs/images/fragment-r8/)
 
-Yeni Kotlin DTO’larında, modüller arası navigasyonda ve Retrofit’in JSON dönüşümünde kotlinx.serialization kullanalım. İlk geçişi Form → Detay akışında yapalım.
+![İki Fragment arasında profil aktarımında modele Keep eklemek gerekiyor mu?](docs/images/fragment-r8/01-keep.png)
 
-![Kotlin modellerinde kotlinx.serialization seçme gerekçeleri](./docs/images/comparison/01-avantaj-dezavantaj.png)
+Release’te `isMinifyEnabled = true`. Birleştirilmiş R8 yapılandırmasında kütüphanenin kuralları ve `:core:serialization` modülünün genel consumer kuralları etkin. Model adına özel bir keep kuralı yok. Aynı modeli reflection ile okuyan başka kod varsa o kullanım ayrıca incelenmeli. [Model](core/navigator/src/main/java/com/autumnsun/navigator/model/UserProfile.kt) · [Consumer kuralları](core/serialization/consumer-rules.pro) · [Kotlin Android/R8 notları](https://github.com/Kotlin/kotlinx.serialization#android)
 
-- **Gson’un varsayılan adaptörü Kotlin modelinin kurallarını uygulamayabiliyor.** Sözleşme testinde JSON’da `retries` eksik olduğunda Gson örnek modelin constructor’ını çalıştırmadan alanı `0` bırakıyor. `AppJson`, modeldeki `3` değerini kullanıyor. Aynı testte Gson, `String` olarak tanımlanan `name` alanını `null` bırakabiliyor. `AppJson` bunu JSON’u okurken reddediyor. [Sözleşme testi](comparison/src/test/kotlin/com/autumnsun/comparison/SerializationContractTest.kt)
-- **Varsayılan Gson eşlemesi JVM alan adlarına dayanıyor.** Gson’da `@SerializedName` ile JSON adlarını sabitleyebilir ve özel adaptörlerle model kurallarını uygulayabiliriz. Bu akışta iki modül de derleme sırasında üretilen `UserProfile.serializer()` çağrısını kullanıyor. Küçültülmüş JVM testinde R8, `fullName` alanını `a` diye yeniden adlandırdı ve JSON anahtarı `fullName` olarak kaldı. [R8 test sonuçları](#r8-testinde-ne-gördük) · [Gson troubleshooting](https://github.com/google/gson/blob/main/Troubleshooting.md)
-- **Navigasyon ile ağ katmanı aynı JSON ayarlarını kullanıyor.** Form ve Detay’daki yardımcılar ile Retrofit’in Kotlinx converter’ı aynı `AppJson` örneğini kullanıyor. [AppJson](core/serialization/src/main/java/com/autumnsun/serialization/JsonExtensions.kt) · [NetworkModule](core/network/src/main/java/com/autumnsun/network/NetworkModule.kt)
-
-Gson’un kendi dokümantasyonu da Kotlin’in non-null tiplerini ve varsayılan constructor argümanlarını desteklemediğini belirtiyor. Mevcut Java modellerinde veya özel `TypeAdapter` kullanan akışlarda geçişi ayrı değerlendirelim. Profil okuma süreleri yakın. Bazı hesap senaryolarında Gson daha hızlı veya daha az bellek ayırıyor. [Gson README](https://github.com/google/gson/blob/main/README.md) · [Ölçüm sonuçları](#ölçüm-sonuçları)
-
-### Gönderici ve alıcı nasıl aynı modeli kullanıyor?
+## Gönderici ve alıcı nasıl aynı modeli kullanıyor?
 
 1. **FormFragment** form değerlerinden `UserProfile` oluşturur ve serializer ile JSON üretir. `OpenProfileDetail` olayı bu metni taşır. [FormFragment](feature/form/src/main/java/com/autumnsun/feature/form/FormFragment.kt)
 2. **MainActivity** olaydan gelen metni `DetailFragment.newInstance(profileJson)` çağrısına verir. Detay, metni `Bundle` içinde `arg_profile_json` anahtarına yazar. [MainActivity](app/src/main/java/com/autumnsun/serializationmoduler/MainActivity.kt)
@@ -41,7 +35,9 @@ Gson’da alan adlarının obfuscation ile değişmesi ve `TypeToken<List<T>>` i
 
 ## R8 testinde ne gördük?
 
-![R8 sonrası modüller arası profil taşıma ve JSON anahtarının korunması](./docs/images/comparison/04-r8-moduller-arasi.png)
+![Android release mapping ve DEX içindeki fullName anahtarı](docs/images/fragment-r8/04-release.png)
+
+Android derlemesinin `app/build/outputs/mapping/release/mapping.txt` dosyasında `UserProfile$$serializer → g40` eşlemesi var. [Release APK](artifacts/SerializationModuler-release.apk) içindeki `classes.dex` dosyasında `g40.<clinit>` metodu `const-string v0, "fullName"` içeriyor. Aşağıdaki JVM JAR’ı ayrı bir R8 çalıştırmasından geldiği için kısaltılmış sınıf adları farklı.
 
 | Çıktı | Gözlem | Hangi soruyu yanıtlıyor? |
 | --- | --- | --- |
@@ -69,9 +65,9 @@ Bu komut testlerin normal JVM sürümünü çalıştırır. Yukarıdaki küçül
 **Geçişte** önce bir fragment çiftinin iki ucunu birlikte taşı. Önceki Gson sürümünden kalan argümanlar geri yüklenebiliyorsa aynı JSON anahtarlarını `@SerialName` ile eşle ve eski sürümden kaydedilmiş bir payload ile test et. Aynı sınıfı hâlâ Gson veya başka bir reflection tabanlı bileşen okuyorsa o kullanımın keep ihtiyacını ayrıca kontrol et. Projenin genel consumer kuralları diğer serializer keşif yollarını da kapsıyor.
 
 - [Ölçüm sonuçları](#ölçüm-sonuçları)
-- [10–15 dakikalık sunum akışı](#1015-dakikalık-sunum-akışı)
+- [10 dakikalık sunum akışı](#10-dakikalık-sunum-akışı)
 - [Canlı demo komutları](#çalıştırma)
-- [Sunum görselleri](#sunum-görselleri)
+- [Sunum görselleri](docs/images/fragment-r8/)
 - [Geçişte kontrol edilecekler](#gsondan-geçiş-kontrol-listesi)
 
 ## Projenin modülleri
@@ -106,7 +102,7 @@ Android demosunda önce **Detaya gönder** ile nesne → JSON → nesne akışı
 
 Gson’un resmî README’si kütüphanenin bakım modunda olduğunu ve Kotlin’e özgü non-null tiplerle varsayılan constructor argümanlarının desteklenmediğini belirtiyor. `kotlinx.serialization` tarafında typed modeller daha belirgin bir JSON sözleşmesi getirirken custom serializer ve eksik alan politikalarının tasarlanması gerekiyor. [Gson README](https://github.com/google/gson/blob/main/README.md) · [Gson troubleshooting](https://github.com/google/gson/blob/main/Troubleshooting.md) · [Kotlin JSON yapılandırması](https://kotlinlang.org/docs/serialization-json-configuration.html) · [Kotlin polimorfizm rehberi](https://github.com/Kotlin/kotlinx.serialization/blob/master/docs/polymorphism.md) · [kotlinx.serialization Android ve R8](https://github.com/Kotlin/kotlinx.serialization#android) · [Retrofit Gson converter](https://square.github.io/retrofit/3.x/converter-gson/retrofit2/converter/gson/GsonConverterFactory.html)
 
-### Sunum görselleri
+### Ek karşılaştırma görselleri
 
 #### Reflection ve derleme zamanında üretilen serializer
 
@@ -116,9 +112,13 @@ Gson, varsayılan adaptörüyle JVM alanlarını reflection üzerinden eşler. K
 
 #### Nullability, eksik alan ve default değer
 
+![WireExample testinde eksik retries alanı için Gson 0, AppJson 3 döndürdü](./docs/images/comparison/02b-varsayilan-deger.png)
+
 ![Gson ve AppJson ile Kotlin nullability ve default değer davranışları](./docs/images/comparison/03-kotlin-json-sozlesmesi.png)
 
 Bu görseldeki sonuçlar [SerializationContractTest](comparison/src/test/kotlin/com/autumnsun/comparison/SerializationContractTest.kt) ve aşağıdaki örnek modelin ayarlarına aittir.
+
+![Form ve Detay aynı serializer’ı kullanıyor, geçersiz profilde Detay hata gösteriyor](./docs/images/comparison/03b-profil-akisi.png)
 
 ### Demoda gösterilecek örnek
 
@@ -228,16 +228,17 @@ Bu akıştaki 205 baytlık profilde Kotlinx ve Gson decode medyanları sırasıy
 
 **Doğrulama.** 30 JVM testi ve konsol demosu geçti. Çalışma ortamı Gradle’ın yerel kilit soketini engellediği için benchmark kaynakları aynı sürümlerle doğrudan Kotlin/JVM derleyicisiyle derlendi. Gradle görevleri ve Android release akışı bu çalıştırmada doğrulanamadı.
 
-## 10–15 dakikalık sunum akışı
+## 10 dakikalık sunum akışı
 
-| Süre | Göster | Konuşma notu |
+| Süre | PDF sayfası | Ekranda anlatılacak konu |
 | --- | --- | --- |
-| 0–2 dk | Form → Detay | “R8 alan adını değiştirirse JSON’da hangi anahtar kalacak? İki ekran aynı sürümde anlaşsa bile eski arguments okunabilecek mi?” |
-| 2–5 dk | Gson ve Kotlinx çağrılarını karşılaştır | “Gson reflection ile okunan alanlarda kararlı adlara, generic listelerde somut eleman tipine ihtiyaç duyar. Burada `UserProfile.serializer()` iki uçta da tipe doğrudan bağlanıyor.” |
-| 5–8 dk | Mapping ve `ProfileNavigationTest` | “JVM alanı `a` adını aldı. Test JSON’da hâlâ `fullName` bekliyor. İç içe adres, liste ve profil birlikte geri okunuyor.” |
-| 8–11 dk | İmzalı APK’da canlı demo | “Formdaki şehir ve ilgi alanlarını Detay ekranıyla karşılaştıralım. Ekranda hem okunan model hem de gerçekten taşınan JSON var.” |
-| 11–12 dk | Profil benchmark satırı | “Tek profil decode süresi iki kütüphanede yakın. Bu geçişi seçmemizin gerekçesi, R8 altında JSON sözleşmesini modele özel keep kurallarından bağımsız doğrulayabilmek.” |
-| 12–15 dk | Geçiş kararı | “Bir fragment çiftini seçelim. Eski payload, minify edilmiş release ve geri yükleme testleri geçince aynı DTO’nun diğer kullanımlarını inceleyip gereksiz keep kuralını kaldıralım.” |
+| 0–1 dk | [1](docs/images/fragment-r8/01-keep.png) | Form ve Detay farklı modüllerde. R8 açıkken bu iki modelde @Keep gerekli mi? |
+| 1–2 dk | [2](docs/images/fragment-r8/02-model.png) | UserProfile ve Address için eklentinin ürettiği serializer’ları göster. |
+| 2–4 dk | [3](docs/images/fragment-r8/03-fragment.png) | İki çağrıda da UserProfile.serializer() kullanılıyor. Bundle’da JSON metni var. |
+| 4–6 dk | [4](docs/images/fragment-r8/04-release.png) | Release mapping’de alan adı a. APK içindeki serializer’da anahtar fullName. |
+| 6–7,5 dk | [5](docs/images/fragment-r8/05-test.png) | İki taraf aynı yanlış anahtarı kullanırsa bunu sabit JSON testi yakalar. |
+| 7,5–9 dk | [6](docs/images/fragment-r8/06-android.png) | Emülatör testinde uygulama süreci sonlandıktan sonra Detay aynı profille açıldı. |
+| 9–10 dk | [7](docs/images/fragment-r8/07-karar.png) | Modele @Keep eklemiyoruz. Genel serializer kuralları etkin. Reflection kullanan başka bir yol eklersek onu ayrıca test ederiz. |
 
 ### Takımdan gelebilecek sorular
 
@@ -263,7 +264,7 @@ Diğer modüllere geçmeden önce eski Gson JSON’unu küçültülmüş release
 
 ### Görselleri yeniden üretme
 
-Yedi görsel [docs/images/comparison](./docs/images/comparison/) altında 1600 × 900 PNG olarak bulunuyor. Benchmark grafikleri CSV’deki ham ölçümlerin medyanlarını kullanıyor. macOS’ta proje kökünden şu komutu çalıştır:
+Script [sunum PDF’sini](output/pdf/kotlinx-serialization.pdf) ve [yedi Fragment/R8 görselini](docs/images/fragment-r8/) üretir. Dokuz ek karşılaştırma görseli [docs/images/comparison](./docs/images/comparison/) altında 1600 × 900 PNG olarak bulunuyor. Benchmark grafikleri CSV’deki ham ölçümlerin medyanlarını kullanıyor. macOS’ta proje kökünden şu komutu çalıştır:
 
 ```bash
 swift docs/tools/generate-comparison-graphics.swift
