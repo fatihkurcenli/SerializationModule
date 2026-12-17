@@ -1,0 +1,17 @@
+<resources>
+    <string name="detail_title">Profil Detayı</string>
+    <string name="detail_subtitle">Arguments\'tan gelen JSON string fromJsonOrNull(UserProfile.serializer()) ile parse edildi.</string>
+    <string name="detail_label_full_name">Ad Soyad</string>
+    <string name="detail_label_age">Yaş</string>
+    <string name="detail_label_email">E-posta</string>
+    <string name="detail_label_address">Adres</string>
+    <string name="detail_label_interests">İlgi alanları</string>
+    <string name="detail_label_premium">Premium üye</string>
+    <string name="detail_label_created_at">Oluşturulma zamanı</string>
+    <string name="detail_label_raw_json">Ham JSON</string>
+    <string name="detail_error_parse">Gelen veri UserProfile olarak parse edilemedi.</string>
+    <string name="detail_empty_value">-</string>
+    <string name="detail_yes">Evet</string>
+    <string name="detail_no">Hayır</string>
+    <string name="detail_button_back">Geri dön</string>
+</resources>

@@ -1,0 +1,16 @@
+<resources>
+    <string name="form_title">Profil Formu</string>
+    <string name="form_subtitle">Girilen bilgiler UserProfile nesnesine, oradan toJson() ile JSON string\'e çevrilip detay ekranına gönderilir.</string>
+    <string name="form_hint_full_name">Ad Soyad</string>
+    <string name="form_hint_age">Yaş</string>
+    <string name="form_hint_email">E-posta</string>
+    <string name="form_hint_city">Şehir</string>
+    <string name="form_hint_country">Ülke</string>
+    <string name="form_hint_interests">İlgi alanları</string>
+    <string name="form_helper_interests">Virgülle ayırın (ör. müzik, spor, kitap)</string>
+    <string name="form_label_premium">Premium üye</string>
+    <string name="form_button_send">Detaya gönder</string>
+    <string name="form_button_todos">Todo listesini aç (dummyjson)</string>
+    <string name="form_error_full_name">Ad soyad boş olamaz</string>
+    <string name="form_error_age">Geçerli bir yaş girin (1–150)</string>
+</resources>

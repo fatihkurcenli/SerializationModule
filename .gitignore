@@ -1,0 +1,22 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/comparison/build/
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Release imzalama: gizli değerler ve keystore (bkz. .env.example)
+.env
+/keystore/
+*.jks
+*.keystore

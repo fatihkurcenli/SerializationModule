@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/detail_title"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/detail_subtitle"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <TextView
+            android:id="@+id/text_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/detail_error_parse"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:textColor="?attr/colorError"
+            android:visibility="gone" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_profile"
+            style="@style/Widget.Material3.CardView.Outlined"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="16dp">
+
+                <TextView
+                    style="@style/DetailLabel"
+                    android:text="@string/detail_label_full_name" />
+
+                <TextView
+                    android:id="@+id/text_full_name"
+                    style="@style/DetailValue" />
+
+                <TextView
+                    style="@style/DetailLabel"
+                    android:text="@string/detail_label_age" />
+
+                <TextView
+                    android:id="@+id/text_age"
+                    style="@style/DetailValue" />
+
+                <TextView
+                    style="@style/DetailLabel"
+                    android:text="@string/detail_label_email" />
+
+                <TextView
+                    android:id="@+id/text_email"
+                    style="@style/DetailValue" />
+
+                <TextView
+                    style="@style/DetailLabel"
+                    android:text="@string/detail_label_address" />
+
+                <TextView
+                    android:id="@+id/text_address"
+                    style="@style/DetailValue" />
+
+                <TextView
+                    style="@style/DetailLabel"
+                    android:text="@string/detail_label_interests" />
+
+                <TextView
+                    android:id="@+id/text_interests"
+                    style="@style/DetailValue" />
+
+                <TextView
+                    style="@style/DetailLabel"
+                    android:text="@string/detail_label_premium" />
+
+                <TextView
+                    android:id="@+id/text_premium"
+                    style="@style/DetailValue" />
+
+                <TextView
+                    style="@style/DetailLabel"
+                    android:text="@string/detail_label_created_at" />
+
+                <TextView
+                    android:id="@+id/text_created_at"
+                    style="@style/DetailValue" />
+
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/detail_label_raw_json"
+            android:textAppearance="?attr/textAppearanceTitleSmall" />
+
+        <TextView
+            android:id="@+id/text_raw_json"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="?attr/colorSurfaceVariant"
+            android:fontFamily="monospace"
+            android:padding="12dp"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textIsSelectable="true" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_back"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/detail_button_back" />
+
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,3 @@
+kotlin version: 2.4.21
+error message: java.nio.file.FileSystemException: /Users/senakurcenli/Library/Application Support/kotlin/daemon/kotlin-daemon-client-tsmarker8847641822661124802.tmp: Operation not permitted
+
